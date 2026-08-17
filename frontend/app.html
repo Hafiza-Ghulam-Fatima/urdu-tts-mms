@@ -1,0 +1,190 @@
+<!-- Run backend first: uvicorn app:app --reload --port 8000 (inside backend/ folder) -->
+<!-- Then open this file directly in the browser, or serve it: python -m http.server 5500 -->
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Urdu TTS — MMS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Sora:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0B0E13; --surface:#141A24; --surface-2:#1B2230; --line:#2A3242;
+    --text:#ECE7D8; --muted:#8D93A0;
+    --teal:#2FA894; --teal-dim:#154A42;
+    --danger:#D9694F;
+    --radius:16px;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; min-height:100vh; background:
+      radial-gradient(1100px 500px at 50% -10%, #1A2130 0%, var(--ink) 60%);
+    color:var(--text); font-family:'Sora',sans-serif;
+    padding:56px 20px 64px; display:flex; justify-content:center;
+  }
+  .page{max-width:620px; width:100%;}
+  .eyebrow{font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--teal); text-align:center;}
+  h1{font-family:'Fraunces',serif; font-weight:600; font-size:38px; text-align:center; margin:10px 0 8px; letter-spacing:-.01em;}
+  .sub{color:var(--muted); text-align:center; font-size:15px; line-height:1.6; max-width:460px; margin:0 auto 40px;}
+
+  .mode-toggle{display:flex; gap:10px; justify-content:center; margin-bottom:24px;}
+  .mode-btn{
+    background:var(--surface); border:1px solid var(--line); color:var(--muted);
+    border-radius:999px; padding:10px 22px; font-family:'Sora',sans-serif; font-weight:600;
+    font-size:14px; cursor:pointer; transition:all .15s ease;
+  }
+  .mode-btn.active{background:var(--teal-dim); border-color:var(--teal); color:var(--text);}
+  .mode-btn:hover{border-color:var(--teal);}
+
+  textarea{
+    width:100%; min-height:130px; background:var(--surface); border:1px solid var(--line);
+    border-radius:12px; color:var(--text); font-family:'Sora',sans-serif; font-size:15px;
+    padding:16px; line-height:1.6; resize:vertical;
+  }
+  textarea.ur{font-family:'Noto Nastaliq Urdu',serif; font-size:22px; direction:rtl; text-align:right;}
+  textarea:focus-visible{outline:2px solid var(--teal); outline-offset:1px;}
+  .char-count{font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--muted); text-align:right; margin-top:6px;}
+
+  .btn-primary{
+    width:100%; margin-top:18px; background:var(--teal); color:#04231D; border:none;
+    border-radius:10px; padding:15px; font-family:'Sora',sans-serif; font-weight:700; font-size:15px;
+    cursor:pointer; transition:opacity .15s ease, transform .15s ease;
+  }
+  .btn-primary:hover:not(:disabled){transform:translateY(-1px);}
+  .btn-primary:disabled{opacity:.55; cursor:wait;}
+
+  .status{margin-top:14px; text-align:center; font-family:'IBM Plex Mono',monospace; font-size:12.5px; color:var(--muted); min-height:36px;}
+  .status.err{color:var(--danger);}
+  .converted{font-family:'Noto Nastaliq Urdu',serif; font-size:18px; direction:rtl; color:var(--teal);}
+
+  .result{margin-top:8px;}
+  .result audio{width:100%; margin-top:6px;}
+  .result-actions{display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;}
+  .btn-secondary{
+    flex:1; text-align:center; background:var(--surface-2); border:1px solid var(--line); color:var(--text);
+    border-radius:9px; padding:11px; font-family:'IBM Plex Mono',monospace; font-size:12.5px;
+    text-decoration:none; cursor:pointer;
+  }
+  .btn-secondary:hover{border-color:var(--teal);}
+
+  footer{margin-top:50px; text-align:center; color:var(--muted); font-size:12px; font-family:'IBM Plex Mono',monospace;}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="eyebrow">FYP · Urdu TTS Test</div>
+  <h1>MMS-TTS</h1>
+  <p class="sub">Urdu script or Roman Urdu — text jaayen, awaz wapis aaye. Fully offline model, local backend se chal raha hai.</p>
+
+  <div class="mode-toggle">
+    <button class="mode-btn active" data-mode="urdu">Urdu Script</button>
+    <button class="mode-btn" data-mode="roman">Roman Urdu</button>
+  </div>
+
+  <textarea id="text-input" placeholder="یہاں جملہ لکھیں…" maxlength="500"></textarea>
+  <div class="char-count"><span id="char-count">0</span>/500</div>
+
+  <button class="btn-primary" id="generate-btn">Generate voice</button>
+  <div class="status" id="status"></div>
+
+  <div class="result" id="result" hidden>
+    <audio id="audio-player" controls></audio>
+    <div class="result-actions">
+      <a class="btn-secondary" id="download-link" download="urdu-tts.wav">Download</a>
+      <button class="btn-secondary" id="regen-btn">Naya jumla</button>
+    </div>
+  </div>
+
+  <footer>Backend: <span id="backend-url">http://localhost:8000</span></footer>
+</div>
+
+<script>
+(function(){
+  const API_BASE = "http://localhost:8000";
+
+  const state = { mode: "urdu" };
+
+  const modeBtns = document.querySelectorAll(".mode-btn");
+  const textInput = document.getElementById("text-input");
+  const charCount = document.getElementById("char-count");
+  const generateBtn = document.getElementById("generate-btn");
+  const statusEl = document.getElementById("status");
+  const resultEl = document.getElementById("result");
+  const audioPlayer = document.getElementById("audio-player");
+  const downloadLink = document.getElementById("download-link");
+  const regenBtn = document.getElementById("regen-btn");
+
+  document.getElementById("backend-url").textContent = API_BASE;
+
+  modeBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      modeBtns.forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.mode = btn.dataset.mode;
+      textInput.classList.toggle("ur", state.mode === "urdu");
+      textInput.placeholder = state.mode === "urdu" ? "یہاں جملہ لکھیں…" : "yahan jumla likhein (roman urdu)…";
+    });
+  });
+
+  textInput.classList.add("ur"); // default mode is urdu
+
+  textInput.addEventListener("input", () => {
+    charCount.textContent = textInput.value.length;
+  });
+
+  let currentUrl = null;
+
+  async function generate(){
+    const text = textInput.value.trim();
+    if (!text) { textInput.focus(); return; }
+
+    generateBtn.disabled = true;
+    resultEl.hidden = true;
+    statusEl.classList.remove("err");
+    statusEl.textContent = "Generating…";
+
+    try {
+      const res = await fetch(API_BASE + "/synthesize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, input_mode: state.mode }),
+      });
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.detail || ("Request failed: " + res.status));
+      }
+
+      const blob = await res.blob();
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+      currentUrl = URL.createObjectURL(blob);
+
+      audioPlayer.src = currentUrl;
+      downloadLink.href = currentUrl;
+      resultEl.hidden = false;
+      statusEl.textContent = "Done — press play below.";
+      audioPlayer.play().catch(() => {});
+    } catch (err) {
+      statusEl.textContent = "Error: " + err.message;
+      statusEl.classList.add("err");
+    } finally {
+      generateBtn.disabled = false;
+    }
+  }
+
+  generateBtn.addEventListener("click", generate);
+
+  regenBtn.addEventListener("click", () => {
+    resultEl.hidden = true;
+    textInput.value = "";
+    charCount.textContent = "0";
+    statusEl.textContent = "";
+    textInput.focus();
+  });
+})();
+</script>
+</body>
+</html>
